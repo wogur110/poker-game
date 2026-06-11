@@ -9,29 +9,42 @@ import pygame
 from poker import saves
 from poker.cards import Card
 from poker.game import Game, GameConfig, PERSONALITY_ORDER
-from . import theme, widgets, cardgfx
+from . import theme, widgets, cardgfx, sounds
 
 
 class MenuScreen:
     def __init__(self, app):
         self.app = app
         cx = theme.W // 2
-        y = 380
+        y = 360
         self.buttons = []
 
         def add(label, cb, color=theme.BG_PANEL_LIGHT):
             nonlocal y
             self.buttons.append(widgets.Button((cx - 160, y, 320, 56), label, cb,
                                                color=color, size=28))
-            y += 70
+            y += 64
 
         add("NEW GAME", self.new_game, color=(34, 86, 50))
         if saves.has_save():
             add("CONTINUE", self.continue_game)
+        add("STUDY", self.study, color=(40, 60, 90))
         add("SAVED HANDS", self.saved_hands)
         add("QUIT", self.quit)
+        self.sound_btn = widgets.Button((theme.W - 170, 20, 150, 44),
+                                        self._sound_label(), self._toggle_sound,
+                                        size=22, tooltip="Toggle sound effects")
         self.t0 = time.time()
         self.deco_cards = ["As", "Kh", "Qd", "Jc", "Ts"]
+
+    def _sound_label(self):
+        return f"SOUND: {'ON' if sounds.enabled else 'OFF'}"
+
+    def _toggle_sound(self):
+        sounds.enabled = not sounds.enabled
+        self.app.settings["sound"] = sounds.enabled
+        saves.save_settings(self.app.settings)
+        self.sound_btn.label = self._sound_label()
 
     def new_game(self):
         self.app.goto(SetupScreen(self.app))
@@ -44,6 +57,10 @@ class MenuScreen:
         else:
             self.app.goto(SetupScreen(self.app))
 
+    def study(self):
+        from .study_screen import StudyScreen
+        self.app.goto(StudyScreen(self.app))
+
     def saved_hands(self):
         self.app.goto(SavedHandsScreen(self.app))
 
@@ -53,6 +70,7 @@ class MenuScreen:
     def handle(self, event):
         for b in self.buttons:
             b.handle(event)
+        self.sound_btn.handle(event)
 
     def update(self):
         pass
@@ -68,12 +86,13 @@ class MenuScreen:
             img = pygame.transform.rotozoom(img, -ang, 1.0)
             r = img.get_rect(center=(cx + (i - 2) * 56, 195 + abs(i - 2) * 9))
             surf.blit(img, r)
-        theme.text(surf, "POKER NIGHT", 86, theme.GOLD, (cx, 310), align="center",
+        theme.text(surf, "POKER NIGHT", 86, theme.GOLD, (cx, 300), align="center",
                    bold=True)
         theme.text(surf, "No-Limit Texas Hold'em vs AI", 26, theme.GREY,
-                   (cx, 350), align="center")
+                   (cx, 340), align="center")
         for b in self.buttons:
             b.draw(surf)
+        self.sound_btn.draw(surf)
         theme.text(surf, "Offline - your games and hands are saved locally", 18,
                    theme.GREY_DARK, (cx, theme.H - 24), align="center")
 
@@ -84,9 +103,11 @@ BLINDUP_OPTIONS = [6, 8, 10, 12, 15]
 
 
 class SetupScreen:
-    def __init__(self, app, base_config: GameConfig | None = None):
+    def __init__(self, app, base_config: GameConfig | None = None,
+                 study_feedback: bool = False):
         self.app = app
         cfg = base_config or GameConfig()
+        self.study_feedback = study_feedback or bool(getattr(cfg, "study_feedback", False))
         cx = theme.W // 2
         left = cx - 430
         col2 = cx + 40
@@ -162,6 +183,7 @@ class SetupScreen:
             blind_up_hands=self.blindup_st.value,
             difficulty=self.diff_st.value,
             ai_personalities=self.personalities[:self.players_st.value - 1],
+            study_feedback=self.study_feedback,
         )
         game = Game(cfg)
         from .game_screen import GameScreen
@@ -181,6 +203,9 @@ class SetupScreen:
         surf.fill(theme.BG)
         cx = theme.W // 2
         theme.text(surf, "GAME SETUP", 44, theme.GOLD, (cx, 34), align="center", bold=True)
+        if self.study_feedback:
+            theme.text(surf, "STUDY: coaching feedback after every decision", 20,
+                       theme.TEAL, (cx, 70), align="center")
         self.back_btn.draw(surf)
 
         theme.text(surf, "Game mode", 24, theme.GREY,

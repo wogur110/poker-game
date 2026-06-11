@@ -90,6 +90,40 @@ def delete_hand(path):
     Path(path).unlink(missing_ok=True)
 
 
+# -------------------------------------------------------------- study stats
+
+STUDY_FILE = "study_stats.json"
+DEFAULT_STUDY_STATS: dict = {"categories": {}, "best_streak": 0}
+
+
+def load_study_stats() -> dict:
+    path = data_dir() / STUDY_FILE
+    stats = json.loads(json.dumps(DEFAULT_STUDY_STATS))  # deep copy of defaults
+    try:
+        with open(path, encoding="utf-8") as f:
+            stats |= json.load(f)
+    except Exception:
+        pass
+    stats.setdefault("categories", {})
+    return stats
+
+
+def save_study_stats(stats: dict):
+    with open(data_dir() / STUDY_FILE, "w", encoding="utf-8") as f:
+        json.dump(stats, f)
+
+
+def record_study_result(category: str, correct: bool, streak: int = 0) -> dict:
+    """Add one answered spot to the persistent study stats."""
+    stats = load_study_stats()
+    cat = stats["categories"].setdefault(category, {"asked": 0, "correct": 0})
+    cat["asked"] += 1
+    cat["correct"] += int(correct)
+    stats["best_streak"] = max(stats.get("best_streak", 0), streak)
+    save_study_stats(stats)
+    return stats
+
+
 # ----------------------------------------------------------------- settings
 
 SETTINGS_FILE = "settings.json"

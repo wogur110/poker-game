@@ -8,7 +8,7 @@ import time
 
 import pygame
 
-from poker import ai, advisor, saves
+from poker import ai, advisor, saves, study
 from poker.game import Game, FOLD, CHECK, CALL, RAISE, ALL_IN
 from . import theme, sounds, widgets
 from .table_view import TableState, TableRenderer
@@ -66,6 +66,10 @@ class GameScreen:
         self.advisor_key = None
         self.advisor_thread = None
         self.advisor_rows: list[tuple[pygame.Rect, object]] = []
+
+        # study feedback mode: coach every hero decision
+        self.feedback = bool(getattr(game.config, "study_feedback", False))
+        self.feedback_result: tuple | None = None   # (GradeResult, shown_at)
 
         self.hand_end_at = None
         self.alerted = False
@@ -233,7 +237,7 @@ class GameScreen:
             if not self.alerted:
                 sounds.play("alert")
             self.alerted = True
-        if self.advisor_open:
+        if self.advisor_open or self.feedback:
             self._ensure_advisor(seat)
 
     def _update_ai(self, seat, now):
@@ -342,12 +346,85 @@ class GameScreen:
         seat = self.bar_for_seat
         if seat is None or g.to_act != seat:
             return
+        if self.feedback:
+            self._start_feedback(action, amount)
         self.bar_buttons = []
         self.bar_for_seat = None
         self.raise_mode = False
         self.advisor_recs = None
         self.advisor_key = None
         g.apply_action(seat, action, amount)
+
+    # --------------------------------------------------------- study feedback
+
+    def _start_feedback(self, action, amount):
+        """Grade the hero action just played against the advisor's options."""
+        g = self.game
+        if action == ALL_IN:
+            p = g.player(0)
+            amount = p.bet_street + p.chips
+        try:
+            category = study.classify(g, 0)
+        except Exception:
+            return
+        key = (g.hand_no, len(g.hand_record))
+        recs = (self.advisor_recs if isinstance(self.advisor_recs, list)
+                and self.advisor_recs and self.advisor_key == key else None)
+        if recs:
+            self._finish_feedback(recs, category, action, amount)
+        else:
+            snap = Game.from_dict(g.to_dict())  # pre-action state, to_act == 0
+            threading.Thread(target=self._feedback_compute,
+                             args=(snap, category, action, amount),
+                             daemon=True).start()
+
+    def _feedback_compute(self, snap, category, action, amount):
+        try:
+            recs = advisor.recommend(snap, 0, self.rng)
+        except Exception:
+            recs = []
+        self._finish_feedback(recs, category, action, amount)
+
+    def _finish_feedback(self, recs, category, action, amount):
+        res = study.grade(recs, action, amount)
+        if res is None:
+            return
+        try:
+            saves.record_study_result(category, res.correct)
+        except Exception:
+            pass
+        self.feedback_result = (res, time.time())
+
+    def _draw_feedback(self, surf):
+        if not self.feedback_result:
+            return
+        res, t0 = self.feedback_result
+        age = time.time() - t0
+        if age > 8.0:
+            self.feedback_result = None
+            return
+        alpha = 255 if age < 6.5 else max(0, int(255 * (1 - (age - 6.5) / 1.5)))
+        from .study_screen import TIER_COLORS
+        col = TIER_COLORS.get(res.tier, theme.GREY)
+        panel = pygame.Rect(18, 46, 560, 118)
+        s = pygame.Surface(panel.size, pygame.SRCALPHA)
+        theme.rounded(s, s.get_rect(), (14, 18, 26, min(225, alpha)), 12)
+        theme.rounded(s, s.get_rect(), (*col, alpha), 12, 2)
+        theme.text(s, f"COACH: {res.label}", 24, col, (16, 12), bold=True,
+                   alpha=alpha)
+        if res.diff == 0:
+            sub = f"{res.picked.label} ({res.picked.score}) was the top play"
+        else:
+            sub = (f"You: {res.picked.label} ({res.picked.score})  -  "
+                   f"Best: {res.best.label} ({res.best.score})")
+        theme.text(s, sub, 21, theme.WHITE, (16, 40), alpha=alpha)
+        if res.best.reasons:
+            fnt = theme.font(19)
+            y = 66
+            for ln in wrap_text(res.best.reasons[-1], fnt, panel.width - 32)[:2]:
+                theme.text(s, ln, 19, theme.GREY, (16, y), alpha=alpha)
+                y += 21
+        surf.blit(s, panel)
 
     # ---------------------------------------------------------------- advisor
 
@@ -456,6 +533,8 @@ class GameScreen:
     def draw(self, surf):
         self.renderer.draw(surf, self.state)
         self._draw_bar(surf)
+        if self.feedback:
+            self._draw_feedback(surf)
         for b in self.top_buttons:
             b.draw(surf)
         self.advisor_btn.draw(surf)

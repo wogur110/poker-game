@@ -83,6 +83,7 @@ class GameConfig:
     difficulty: str = "Medium"          # Easy | Medium | Hard
     ai_personalities: list = field(default_factory=list)  # personality name per AI seat
     hero_name: str = "You"
+    study_feedback: bool = False        # study mode: coach every hero decision
 
     def to_dict(self):
         return dict(self.__dict__)
@@ -178,6 +179,10 @@ class Game:
 
     # ------------------------------------------------------------- hand start
 
+    def _make_deck(self) -> Deck:
+        """Overridable hook so study scenarios can stack the deck."""
+        return Deck(self.rng)
+
     def can_start_hand(self) -> bool:
         return len(self.seated_players) >= 2 and not self.game_over
 
@@ -211,7 +216,7 @@ class Game:
             p.acted = False
             p.last_action = ""
 
-        self.deck = Deck(self.rng)
+        self.deck = self._make_deck()
         self.board = []
         self.street = PREFLOP
         self.pot = 0

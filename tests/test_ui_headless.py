@@ -198,7 +198,7 @@ def test_full_flow():
     game = Game(cfg)
     app.goto(GameScreen(app, game))
     gst = app.screen
-    for i in range(6000):
+    for i in range(15000):
         frames(app, 1)
         wait_ai_threads(gst)
         if game.game_over:
@@ -215,6 +215,100 @@ def test_full_flow():
     frames(app, 10)
     print("tournament OK (game over reached)")
 
+    print("full flow OK")
+
+
+def wait_for(app, cond, timeout=30.0):
+    t0 = real_time.time()
+    while real_time.time() - t0 < timeout:
+        frames(app, 1)
+        if cond():
+            return True
+        real_time.sleep(0.01)
+    return False
+
+
+def test_study_flow():
+    import random
+    app = App()
+    from ui.screens import MenuScreen
+    from ui.study_screen import StudyScreen, QuizScreen
+
+    # main menu: STUDY entry + sound toggle persists
+    menu = MenuScreen(app)
+    app.goto(menu)
+    frames(app, 2)
+    assert any(b.label == "STUDY" for b in menu.buttons)
+    before = saves.load_settings().get("sound", True)
+    menu._toggle_sound()
+    assert saves.load_settings().get("sound") == (not before)
+    menu._toggle_sound()
+
+    # study home: stats panel + review spots from the earlier bookmark
+    app.goto(StudyScreen(app))
+    frames(app, 3)
+    assert app.screen.review_count > 0, "bookmarked hand not visible to study"
+
+    # lesson quiz: answer two spots
+    app.goto(QuizScreen(app, "lesson", None))
+    qz = app.screen
+    assert wait_for(app, lambda: qz.state == "ready"), "lesson spot never ready"
+    assert qz.answer_buttons, "no answer options"
+    qz.answer_buttons[0].callback()
+    assert qz.state == "answered" and qz.result is not None
+    frames(app, 3)
+    qz._next()
+    assert wait_for(app, lambda: qz.state in ("ready", "done"))
+    print("lesson quiz OK")
+
+    # random quiz (seeded)
+    app.goto(QuizScreen(app, "random", "preflop", rng=random.Random(11)))
+    qz = app.screen
+    assert wait_for(app, lambda: qz.state == "ready", 60), "random spot never ready"
+    assert qz.spot.category == "preflop"
+    qz.answer_buttons[-1].callback()
+    assert qz.state == "answered"
+    frames(app, 3)
+    print("random quiz OK")
+
+    # review quiz from the bookmarked hand
+    app.goto(QuizScreen(app, "review", None))
+    qz = app.screen
+    assert wait_for(app, lambda: qz.state in ("ready", "done"))
+    if qz.state == "ready":
+        qz.answer_buttons[0].callback()
+        assert qz.state == "answered"
+        frames(app, 3)
+    print("review quiz OK")
+
+    stats = saves.load_study_stats()
+    assert sum(c["asked"] for c in stats["categories"].values()) >= 3
+
+    # feedback game: coach panel appears after a hero action
+    home = StudyScreen(app)
+    app.goto(home)
+    home.feedback_game()
+    setup = app.screen
+    assert setup.study_feedback
+    setup.players_st.set_index(1)   # 3 players
+    setup.diff_st.set_index(0)      # easy
+    setup.start()
+    gs = app.screen
+    assert gs.feedback, "feedback flag not set on game screen"
+    for i in range(4000):
+        frames(app, 1)
+        wait_ai_threads(gs)
+        if gs.feedback_result is not None or gs.game.game_over:
+            break
+        if gs.rebuy_buttons:
+            gs.rebuy_buttons[0].callback()
+            continue
+        if gs.bar_buttons and gs.bar_for_seat is not None and gs.game.to_act == 0:
+            human_auto_act(gs)
+    assert wait_for(app, lambda: gs.feedback_result is not None, 20), "no coach feedback"
+    frames(app, 5)
+    print("feedback game OK")
+
     import pygame
     pygame.quit()
     print("ALL UI TESTS PASSED")
@@ -222,3 +316,4 @@ def test_full_flow():
 
 if __name__ == "__main__":
     test_full_flow()
+    test_study_flow()

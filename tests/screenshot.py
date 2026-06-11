@@ -165,5 +165,61 @@ if sh.hands:
     frames(app, 2, dt=0.05)
     shot(app, "10_replay")
 
+# ----------------------------------------------------------------- study mode
+from ui.study_screen import StudyScreen, QuizScreen
+
+saves.save_study_stats({"categories": {
+    "preflop": {"asked": 9, "correct": 7},
+    "pot_odds": {"asked": 6, "correct": 3},
+    "draws": {"asked": 4, "correct": 2},
+    "betting": {"asked": 5, "correct": 4},
+    "allin": {"asked": 2, "correct": 1}},
+    "best_streak": 5})
+app.goto(StudyScreen(app))
+frames(app, 2)
+shot(app, "11_study_home")
+
+app.goto(QuizScreen(app, "lesson", "draws"))
+qz = app.screen
+t0 = real_time.time()
+while qz.state != "ready" and real_time.time() - t0 < 30:
+    frames(app, 1, dt=0.02)
+    real_time.sleep(0.01)
+frames(app, 2, dt=0.02)
+shot(app, "12_quiz")
+
+best = max(qz.spot.recs, key=lambda r: r.score)
+qz._answer(best)
+frames(app, 2, dt=0.02)
+shot(app, "13_quiz_result")
+
+# feedback (coach) game
+cfg = GameConfig(num_players=3, starting_chips=10000, difficulty="Easy",
+                 study_feedback=True)
+game = Game(cfg, random.Random(5))
+app.goto(GameScreen(app, game))
+gs = app.screen
+for i in range(2000):
+    frames(app, 1, dt=0.05)
+    wait_ai(gs)
+    if gs.feedback_result is not None or game.game_over:
+        break
+    if gs.rebuy_buttons:
+        gs.rebuy_buttons[0].callback()
+        continue
+    if gs.bar_buttons and gs.bar_for_seat is not None and game.to_act == 0:
+        for b in gs.bar_buttons:
+            if b.label.startswith(("CHECK", "CALL")):
+                b.callback()
+                break
+        else:
+            gs._act("fold", 0)
+t0 = real_time.time()
+while gs.feedback_result is None and real_time.time() - t0 < 15:
+    frames(app, 1, dt=0.02)
+    real_time.sleep(0.01)
+frames(app, 1, dt=0.02)
+shot(app, "14_feedback")
+
 pygame.quit()
 print("done")

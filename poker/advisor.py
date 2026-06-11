@@ -123,6 +123,11 @@ def recommend(game: Game, seat: int, rng: random.Random | None = None) -> list[R
         if call_amt >= p.chips:
             reasons.append("Calling puts you all-in.")
             score -= 5
+        if game.street == PREFLOP and raise_info:
+            pf_call = preflop_strength(p.hole)
+            if pf_call > 0.55:
+                score -= (pf_call - 0.55) * 60
+                reasons.append("Strong hand - a raise earns more than a flat call.")
         add(CALL, 0, f"Call {call_amt}", score, reasons)
 
     # ---------------- fold ----------------
@@ -164,18 +169,18 @@ def recommend(game: Game, seat: int, rng: random.Random | None = None) -> list[R
             if equity > 0.62:
                 score = 62 + (equity - 0.62) * 120
                 reasons.append(f"Strong hand - {size_name} raise builds the pot while ahead.")
+            elif draws and equity > 0.35:
+                score = 44 + (equity - 0.35) * 50
+                reasons.append("Semi-bluff: " + ", ".join(draws) +
+                               " gives backup when called.")
             elif equity > 0.5:
                 score = 48
                 reasons.append(f"Decent edge - a {size_name} raise applies pressure.")
-            elif draws:
-                score = 44
-                reasons.append("Semi-bluff: " + ", ".join(draws) +
-                               " gives backup when called.")
             else:
                 score = 25
                 reasons.append("This would be a pure bluff with little equity.")
-            if pf is not None and pf > 0.6:
-                score += 10
+            if pf is not None and pf > 0.55:
+                score = max(score, 50 + pf * 55)
                 reasons.append("Premium preflop holding plays well in raised pots.")
             if size_name in ("pot-size", "large raise") and equity < 0.7:
                 score -= 6
