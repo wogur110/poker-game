@@ -6,6 +6,14 @@ effects just like a real poker table.
 
 ![table](shots/4_advisor.png)
 
+## Download
+
+**[Download the latest Windows build (PokerNight.exe) →](https://github.com/wogur110/poker-game/releases/latest)**
+
+Grab `PokerNight.exe` from the [Releases page](https://github.com/wogur110/poker-game/releases)
+and double-click to play — no install, no Python needed. The exe is built automatically
+by GitHub Actions (see [Building an executable](#building-an-executable-exe) below).
+
 ## Features
 
 - **2–8 player table** — 1 human + 1–7 AI
@@ -53,7 +61,7 @@ Windows executable for you — no local Windows or Python setup needed:
   git push origin v1.0
   ```
 
-  The finished exe appears under **Releases** on the repository page.
+  The finished exe appears on the [Releases page](https://github.com/wogur110/poker-game/releases).
 
 - **Manual build** — open the **Actions** tab → *Build Windows EXE* → **Run workflow**.
   The exe is uploaded as a build artifact you can download from the run's summary page.
