@@ -40,6 +40,29 @@ Python 3.10 or newer is required.
 
 ## Building an executable (.exe)
 
+### Automatic build (GitHub Actions)
+
+The repository ships a workflow (`.github/workflows/build-windows.yml`) that builds the
+Windows executable for you — no local Windows or Python setup needed:
+
+- **Release build** — push a version tag and a GitHub Release is created automatically
+  with `PokerNight.exe` attached as a downloadable asset:
+
+  ```bash
+  git tag v1.0
+  git push origin v1.0
+  ```
+
+  The finished exe appears under **Releases** on the repository page.
+
+- **Manual build** — open the **Actions** tab → *Build Windows EXE* → **Run workflow**.
+  The exe is uploaded as a build artifact you can download from the run's summary page.
+
+Either way the workflow runs the full test suite first and self-tests the packaged exe,
+so a broken build never ships.
+
+### Local build
+
 On Windows (build on the target OS to get an executable for that OS):
 
 ```bat
@@ -48,6 +71,9 @@ build.bat
 
 When the build finishes, a single `dist\PokerNight.exe` file is produced (runs without a
 console window). On Linux/macOS, use `./build.sh` to produce `dist/PokerNight`.
+
+`PokerNight.exe --selftest` launches the game headlessly and exits — used by CI to verify
+the packaged build actually starts.
 
 ## Controls
 

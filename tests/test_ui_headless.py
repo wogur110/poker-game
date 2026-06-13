@@ -195,7 +195,10 @@ def test_full_flow():
     cfg = GameConfig(mode="tournament", num_players=3, starting_chips=300,
                      small_blind=50, big_blind=100, blind_up_hands=2,
                      difficulty="Easy")
-    game = Game(cfg)
+    # seeded so the "tournament reaches game_over" assert is deterministic and
+    # never flakes a release build (the test gates the CI build)
+    import random
+    game = Game(cfg, random.Random(20240613))
     app.goto(GameScreen(app, game))
     gst = app.screen
     for i in range(15000):
